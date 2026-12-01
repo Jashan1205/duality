@@ -1,0 +1,77 @@
+import os
+from typing import Literal
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+import scoring
+
+# MOCK=1 (default) -> fixed fake responses so the frontend can build immediately.
+MOCK = os.getenv("MOCK", "1") == "1"
+
+app = FastAPI(title="Dream Trip Blender")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+class Person(BaseModel):
+    climate: Literal["cold", "temperate", "warm", "tropical"]
+    budget: float = Field(gt=0, description="USD per day")
+    vibes: list[Literal["beach", "mountains", "city", "adventure", "calm"]]
+
+
+class BlendIn(BaseModel):
+    personA: Person
+    personB: Person
+
+
+class ItineraryIn(BaseModel):
+    destination: str
+    days: int = Field(ge=1, le=14)
+    personA: Person
+    personB: Person
+
+
+FAKE_BLEND = {"destinations": [
+    {"name": "Bali, Indonesia", "lat": -8.4095, "lng": 115.1889, "scoreA": 82, "scoreB": 76, "blendScore": 76, "why": "Matches both vibes; fits both budgets ($70/day)"},
+    {"name": "Cape Town, South Africa", "lat": -33.9249, "lng": 18.4241, "scoreA": 74, "scoreB": 70, "blendScore": 70, "why": "Beach and mountains in one city"},
+    {"name": "Goa, India", "lat": 15.2993, "lng": 74.124, "scoreA": 80, "scoreB": 58, "blendScore": 58, "why": "Leans toward A's vibe"},
+]}
+
+FAKE_ITINERARY = {
+    "days": [
+        {"day": 1, "items": [
+            {"text": "Sunrise hike up the volcano", "forWho": "A"},
+            {"text": "Beach club lunch", "forWho": "B"},
+            {"text": "Sunset dinner on the cliffs", "forWho": "both"}]},
+        {"day": 2, "items": [
+            {"text": "Surf lesson", "forWho": "B"},
+            {"text": "Rice terrace walk", "forWho": "A"},
+            {"text": "Night market", "forWho": "both"}]},
+    ],
+    "cost": {"perDay": 70, "total": 140},
+}
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "mock": MOCK}
+
+
+@app.post("/blend")
+def blend(body: BlendIn):
+    if MOCK:
+        return FAKE_BLEND
+    return {"destinations": scoring.rank(body.personA.model_dump(), body.personB.model_dump())}
+
+
+@app.post("/itinerary")
+def itinerary(body: ItineraryIn):
+    dest = scoring.find(body.destination)
+    if dest is None:
+        raise HTTPException(404, f"Unknown destination: {body.destination}")
+    cost = {"perDay": dest["costPerDay"], "total": dest["costPerDay"] * body.days}
+    if MOCK:
+        fake_days = [FAKE_ITINERARY["days"][i % 2] | {"day": i + 1} for i in range(body.days)]
+        return {"days": fake_days, "cost": cost}
+    # Checkpoint 3: replace with LLM call (see llm.py)
+    raise HTTPException(501, "LLM itinerary not wired yet")

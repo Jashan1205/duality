@@ -1,0 +1,17 @@
+[
+  {"name":"Bali, Indonesia","lat":-8.4095,"lng":115.1889,"climate":"tropical","costPerDay":70,"vibes":["beach","calm","adventure"]},
+  {"name":"Phuket, Thailand","lat":7.8804,"lng":98.3923,"climate":"tropical","costPerDay":65,"vibes":["beach","city","adventure"]},
+  {"name":"Swiss Alps, Switzerland","lat":46.8182,"lng":8.2275,"climate":"cold","costPerDay":220,"vibes":["mountains","calm","adventure"]},
+  {"name":"Manali, India","lat":32.2396,"lng":77.1887,"climate":"cold","costPerDay":45,"vibes":["mountains","adventure","calm"]},
+  {"name":"Goa, India","lat":15.2993,"lng":74.1240,"climate":"tropical","costPerDay":50,"vibes":["beach","city","calm"]},
+  {"name":"Lisbon, Portugal","lat":38.7223,"lng":-9.1393,"climate":"warm","costPerDay":110,"vibes":["city","beach","calm"]},
+  {"name":"Santorini, Greece","lat":36.3932,"lng":25.4615,"climate":"warm","costPerDay":160,"vibes":["beach","calm","city"]},
+  {"name":"Banff, Canada","lat":51.1784,"lng":-115.5708,"climate":"cold","costPerDay":170,"vibes":["mountains","adventure","calm"]},
+  {"name":"Queenstown, New Zealand","lat":-45.0312,"lng":168.6626,"climate":"temperate","costPerDay":150,"vibes":["mountains","adventure"]},
+  {"name":"Tokyo, Japan","lat":35.6762,"lng":139.6503,"climate":"temperate","costPerDay":130,"vibes":["city","adventure"]},
+  {"name":"Barcelona, Spain","lat":41.3874,"lng":2.1686,"climate":"warm","costPerDay":120,"vibes":["city","beach"]},
+  {"name":"Cape Town, South Africa","lat":-33.9249,"lng":18.4241,"climate":"warm","costPerDay":90,"vibes":["mountains","beach","adventure"]},
+  {"name":"Maldives","lat":3.2028,"lng":73.2207,"climate":"tropical","costPerDay":250,"vibes":["beach","calm"]},
+  {"name":"Dolomites, Italy","lat":46.4102,"lng":11.8440,"climate":"temperate","costPerDay":140,"vibes":["mountains","calm","adventure"]},
+  {"name":"Hanoi, Vietnam","lat":21.0278,"lng":105.8342,"climate":"warm","costPerDay":40,"vibes":["city","calm"]}
+]

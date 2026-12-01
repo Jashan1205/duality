@@ -1,0 +1,17 @@
+# Dream Trip Blender: API contract (PS 14)
+
+Stack: React (Vite) frontend, FastAPI backend (`backend/`). Run: `cd backend && uvicorn main:app --reload --port 8000`.
+`MOCK=1` (default) returns fixed fake responses in the exact final shape. `MOCK=0` uses real scoring.
+
+Person = `{ climate: "cold"|"temperate"|"warm"|"tropical", budget: number (USD/day), vibes: ("beach"|"mountains"|"city"|"adventure"|"calm")[] }`
+
+## POST /blend
+IN:  `{ personA: Person, personB: Person }`
+OUT: `{ destinations: [{ name, lat, lng, scoreA, scoreB, blendScore, why }] }` (sorted best-first, top 5)
+
+## POST /itinerary
+IN:  `{ destination: string (a name from /blend), days: 1-14, personA, personB }`
+OUT: `{ days: [{ day, items: [{ text, forWho: "A"|"B"|"both" }] }], cost: { perDay, total } }`
+
+Scoring: per person 0-100 = 30% climate + 30% budget + 40% vibe. blend = average - half the gap (= min of the two); ties broken by sum.
+Do not change a field name without telling the other person.
