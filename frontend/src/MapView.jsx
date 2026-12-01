@@ -8,6 +8,10 @@ export default function MapView({ destinations, selected, onSelect }) {
   const el = useRef(null)
   const map = useRef(null)
   const layer = useRef(null)
+  const pick = useRef(onSelect)
+  useEffect(() => {
+    pick.current = onSelect
+  }, [onSelect])
 
   useEffect(() => {
     map.current = L.map(el.current, { scrollWheelZoom: false }).setView([20, 10], 2)
@@ -24,12 +28,12 @@ export default function MapView({ destinations, selected, onSelect }) {
       const isSel = d.name === selected
       L.marker([d.lat, d.lng], { icon: dot(isSel ? '#e8590c' : i === 0 ? '#0f9d8a' : '#64748b') })
         .bindTooltip(`${d.name} · ${d.blendScore}`)
-        .on('click', () => onSelect(d.name))
+        .on('click', () => pick.current(d.name))
         .addTo(layer.current)
     })
     const pts = destinations.map((d) => [d.lat, d.lng])
     if (pts.length) map.current.fitBounds(pts, { padding: [40, 40], maxZoom: 5 })
-  }, [destinations, selected, onSelect])
+  }, [destinations, selected])
 
   return <div ref={el} className="map" />
 }

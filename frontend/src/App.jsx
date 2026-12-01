@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import PersonForm from './PersonForm.jsx'
 import MapView from './MapView.jsx'
 import { blend, itinerary, meta } from './api.js'
@@ -26,6 +26,48 @@ function friendlyError(err) {
   return err?.message || 'Something went wrong. Please try again.'
 }
 
+function Reveal({ as: Tag = 'div', className = '', delay = 0, children, ...rest }) {
+  const ref = useRef(null)
+  const [seen, setSeen] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setSeen(true)
+      return undefined
+    }
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) {
+          setSeen(true)
+          io.disconnect()
+        }
+      },
+      { threshold: 0.1 },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  return (
+    <Tag ref={ref} className={`reveal ${seen ? 'in' : ''} ${className}`.trim()} style={{ '--d': `${delay}ms` }} {...rest}>
+      {children}
+    </Tag>
+  )
+}
+
+const STEPS = [
+  ['01', 'Tell us your tastes', 'Each of you picks a climate, a daily budget and the vibes you love. No compromising yet.'],
+  ['02', 'We blend, fairly', 'Every destination is scored for both of you. The best trip is the one neither person loses out on.'],
+  ['03', 'Get a day-by-day plan', 'Pick a destination and get an itinerary that balances activities for each of you, with costs.'],
+]
+
+function Wave({ flip = false, fill }) {
+  return (
+    <svg className={`wave ${flip ? 'flip' : ''}`} viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true">
+      <path fill={fill} d="M0,64 C240,120 480,0 760,40 C1040,80 1200,110 1440,50 L1440,120 L0,120 Z" />
+    </svg>
+  )
+}
+
 export default function App() {
   const [nameA, setNameA] = useState('')
   const [nameB, setNameB] = useState('')
@@ -36,6 +78,20 @@ export default function App() {
   const [countries, setCountries] = useState(ORIGINS)
   const [rates, setRates] = useState(null)
   const [localOnly, setLocalOnly] = useState(true)
+  const [results, setResults] = useState([])
+  const [localInfo, setLocalInfo] = useState({ localTrip: false, origin: null })
+  const [selected, setSelected] = useState(null)
+  const [plan, setPlan] = useState(null)
+  const [loading, setLoading] = useState('')
+  const [error, setError] = useState('')
+  const [scrolled, setScrolled] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const resultsRef = useRef(null)
+  const itinRef = useRef(null)
+  const inputs = useRef({ days, a, b })
+  useEffect(() => {
+    inputs.current = { days, a, b }
+  }, [days, a, b])
 
   useEffect(() => {
     meta().then((data) => {
@@ -43,12 +99,25 @@ export default function App() {
       if (data?.rates) setRates(data.rates)
     })
   }, [])
-  const [results, setResults] = useState([])
-  const [localInfo, setLocalInfo] = useState({ localTrip: false, origin: null })
-  const [selected, setSelected] = useState(null)
-  const [plan, setPlan] = useState(null)
-  const [loading, setLoading] = useState('')
-  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const onScroll = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight
+      setScrolled(window.scrollY > 40)
+      setProgress(max > 0 ? Math.min(1, window.scrollY / max) : 0)
+    }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
+  // Glide to the next section when new content arrives.
+  useEffect(() => {
+    if (results.length) resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [results])
+  useEffect(() => {
+    if (loading === 'plan') itinRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [loading])
 
   const displayA = nameA.trim() || 'Traveler 1'
   const displayB = nameB.trim() || 'Traveler 2'
@@ -83,75 +152,100 @@ export default function App() {
     })
   }
 
-  const plan_ = (name) => {
+  const planTrip = useCallback((name) => {
+    const cur = inputs.current
     setSelected(name)
     setLoading('plan')
     setPlan(null)
-    run(async () => setPlan(await itinerary(name, days, a, b)))
-  }
+    run(async () => setPlan(await itinerary(name, cur.days, cur.a, cur.b)))
+  }, [])
 
   return (
     <div className="page">
-      <section className="hero">
-        <nav className="nav">
-          <div className="brand">
-            <img src="/favicon.jpeg" alt="Dream Trip Blender" className="site-logo" />
+      <div className="progress" style={{ transform: `scaleX(${progress})` }} aria-hidden="true" />
+      <header className={`nav ${scrolled ? 'solid' : ''}`}>
+        <div className="nav-in">
+          <a href="#top" className="brand">
+            <img src="/favicon.jpeg" alt="" className="site-logo" />
             <span>dream trip blender</span>
-          </div>
-          <div className="nav-links">
-            <a href="#blender">Blend</a>
+          </a>
+          <nav className="nav-links" aria-label="Sections">
+            <a href="#how">How it works</a>
+            <a href="#plan">Plan</a>
             {results.length > 0 && <a href="#results">Destinations</a>}
             {(plan || loading === 'plan') && <a href="#itinerary">Itinerary</a>}
-            <a href="#blender" className="nav-pill">Start Planning</a>
-          </div>
-        </nav>
+            <a href="#plan" className="nav-pill">Start planning</a>
+          </nav>
+        </div>
+      </header>
 
+      {/* HERO */}
+      <section className="hero" id="top">
+        <div className="hero-bg" />
+        <svg className="blob" viewBox="0 0 1200 560" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0,0 H760 C830,0 850,120 960,150 C1060,178 1130,150 1200,128 V0 Z" fill="#05a3ad" opacity=".94" />
+        </svg>
+        <div className="wordmark" aria-hidden="true">
+          dream<span>trip</span>
+        </div>
         <div className="hero-inner">
           <span className="hero-eyebrow">Fair travel matching for two</span>
           <h1>Planning a trip together?</h1>
           <p>
             One loves cold mountains, the other loves warm beaches. Blend both of your tastes into
-            destinations and a balanced day-by-day plan that makes <b>both</b> happy.
+            destinations and a day-by-day plan that makes <b>both</b> of you happy.
           </p>
+          <div className="hero-cta">
+            <a href="#plan" className="btn-solid">Blend our tastes</a>
+            <a href="#how" className="btn-ghost">How it works</a>
+          </div>
         </div>
-
-        <a href="#blender" className="scroll-cue" aria-label="Scroll to trip blender">
-          <span className="mouse-icon" aria-hidden="true">↓</span>
+        <a href="#how" className="scroll-cue" aria-label="Scroll down">
+          <span className="mouse"><i /></span>
           <span>Scroll</span>
         </a>
       </section>
 
-      <main id="blender">
-        <div className="workspace">
+      {/* HOW IT WORKS */}
+      <section id="how" className="sec how">
+        <Reveal className="sec-head">
+          <span className="kicker">How it works</span>
+          <h2>Three steps to a trip you both love</h2>
+        </Reveal>
+        <div className="steps">
+          {STEPS.map(([n, t, d], i) => (
+            <Reveal key={n} className="step" delay={i * 120}>
+              <span className="step-n">{n}</span>
+              <h3>{t}</h3>
+              <p>{d}</p>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+
+      {/* PLANNER */}
+      <section id="plan" className="sec plan">
+        <Wave fill="var(--bg)" />
+        <div className="plan-in">
+          <Reveal className="sec-head light">
+            <span className="kicker">Step 1</span>
+            <h2>Who's travelling?</h2>
+            <p>Two people, two sets of tastes. Fill in each side and we'll find the middle ground.</p>
+          </Reveal>
+
           <div className="grid2">
-            <PersonForm
-              name={nameA}
-              onNameChange={setNameA}
-              placeholder="First traveler's name"
-              fallbackBadge="1"
-              tone="a"
-              value={a}
-              onChange={setA}
-              currency={currency}
-              countries={countries}
-              rates={rates}
-            />
-            <PersonForm
-              name={nameB}
-              onNameChange={setNameB}
-              placeholder="Second traveler's name"
-              fallbackBadge="2"
-              tone="b"
-              value={b}
-              onChange={setB}
-              currency={currency}
-              countries={countries}
-              rates={rates}
-            />
+            <Reveal>
+              <PersonForm name={nameA} onNameChange={setNameA} placeholder="First traveler's name" fallbackBadge="1"
+                tone="a" value={a} onChange={setA} currency={currency} countries={countries} rates={rates} />
+            </Reveal>
+            <Reveal delay={120}>
+              <PersonForm name={nameB} onNameChange={setNameB} placeholder="Second traveler's name" fallbackBadge="2"
+                tone="b" value={b} onChange={setB} currency={currency} countries={countries} rates={rates} />
+            </Reveal>
           </div>
 
-          <div className="actions card">
-            <label className="days">Days
+          <Reveal className="actions card">
+            <label className="days">Trip length (days)
               <input type="number" min="1" max="14" value={days}
                 onChange={(e) => setDays(Math.max(1, Math.min(14, Number(e.target.value) || 1)))} />
             </label>
@@ -171,29 +265,39 @@ export default function App() {
             <button className="primary" onClick={find} disabled={missingVibes || Boolean(loading)}>
               {loading === 'blend' ? 'Blending…' : 'Find our trip'}
             </button>
-          </div>
+          </Reveal>
           {missingVibes && (
-            <p className="hint">Pick at least one vibe for both {displayA} and {displayB} to find a blended trip.</p>
+            <p className="note">Pick at least one vibe for both {displayA} and {displayB} to find a blended trip.</p>
           )}
           {error && <p className="error" role="alert">{error}</p>}
         </div>
+      </section>
 
-        {results.length > 0 && (
-          <div id="results" className="grid2 results">
-            <section>
-              <h2>
-                {localInfo.localTrip
-                  ? <>Local trips in {localInfo.origin} <span className="top">In-country</span></>
-                  : 'Best for both of you'}
-              </h2>
+      {/* RESULTS */}
+      {results.length > 0 && (
+        <section id="results" ref={resultsRef} className="sec results">
+          <Reveal className="sec-head">
+            <span className="kicker">Step 2</span>
+            <h2>
+              {localInfo.localTrip
+                ? <>Local trips in {localInfo.origin}</>
+                : 'Best for both of you'}
+            </h2>
+            <p>Ranked by the happiness of whoever is <em>less</em> happy, so nobody gets stuck with the leftovers.</p>
+          </Reveal>
+          <div className="results-grid">
+            <div className="dest-list">
               {results.map((d, i) => (
-                <article key={d.name} className={`card dest ${selected === d.name ? 'sel' : ''}`}>
+                <Reveal as="article" key={d.name} delay={i * 70} className={`card dest ${selected === d.name ? 'sel' : ''}`}>
                   <div className="dest-head">
-                    <h3>{i === 0 && <span className="top">Top pick</span>} {d.name}</h3>
+                    <div>
+                      <span className="rank">{i === 0 ? 'Top pick' : `#${i + 1}`}</span>
+                      <h3>{d.name}</h3>
+                    </div>
                     <div className="blend"><b>{d.blendScore}</b><small>blend</small></div>
                   </div>
-                  <div className="bar"><span className="ba" style={{ width: d.scoreA + '%' }} /><em>{displayA} {d.scoreA}</em></div>
-                  <div className="bar"><span className="bb" style={{ width: d.scoreB + '%' }} /><em>{displayB} {d.scoreB}</em></div>
+                  <div className="bar"><span className="ba" style={{ width: d.scoreA + '%' }} /><em>{displayA} · {d.scoreA}</em></div>
+                  <div className="bar"><span className="bb" style={{ width: d.scoreB + '%' }} /><em>{displayB} · {d.scoreB}</em></div>
                   <p className="why">{formatWhy(d.why, displayA, displayB)}</p>
                   {d.breakdown && (
                     <div className="breakdown">
@@ -211,25 +315,29 @@ export default function App() {
                       </div>
                     </div>
                   )}
-                  <button onClick={() => plan_(d.name)} disabled={loading === 'plan'}>
-                    {loading === 'plan' && selected === d.name ? 'Planning…' : 'Plan this trip'}
+                  <button onClick={() => planTrip(d.name)} disabled={loading === 'plan'}>
+                    {loading === 'plan' && selected === d.name ? 'Planning…' : 'Plan this trip →'}
                   </button>
-                </article>
+                </Reveal>
               ))}
-            </section>
-            <section className="sticky">
-              <MapView destinations={results} selected={selected} onSelect={plan_} />
-            </section>
-          </div>
-        )}
-
-        {loading === 'plan' && (
-          <section id="itinerary" className="itin" aria-busy="true" aria-live="polite">
-            <h2>Planning your {days}-day trip to {selected}…</h2>
-            <div className="cost card skel-cost">
-              <div className="skel skel-line" />
-              <div className="skel skel-line" />
             </div>
+            <div className="map-col">
+              <MapView destinations={results} selected={selected} onSelect={planTrip} />
+              <p className="map-hint">Tip: click a pin to plan that trip.</p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ITINERARY */}
+      {(loading === 'plan' || plan) && (
+        <section id="itinerary" ref={itinRef} className="sec itin" aria-busy={loading === 'plan'}>
+          <Wave fill="var(--bg)" />
+          <Reveal className="sec-head light">
+            <span className="kicker">Step 3</span>
+            <h2>{loading === 'plan' ? `Planning your ${days}-day trip to ${selected}…` : `${selected}: ${plan.days.length}-day plan`}</h2>
+          </Reveal>
+          {loading === 'plan' && (
             <div className="days-grid">
               {Array.from({ length: days }, (_, i) => (
                 <div className="card day" key={i}>
@@ -240,39 +348,52 @@ export default function App() {
                 </div>
               ))}
             </div>
-          </section>
-        )}
-
-        {plan && (
-          <section id="itinerary" className="itin">
-            <h2>{selected}: {plan.days.length}-day plan</h2>
-            <div className="cost card">
-              <div>
-                <small>Per day</small>
-                <b>{formatMoney(plan.cost.perDay, currency, rates)}</b>
-                {currency !== 'USD' && <small>${plan.cost.perDay} USD</small>}
-              </div>
-              <div>
-                <small>Estimated total (per person)</small>
-                <b>{formatMoney(plan.cost.total, currency, rates)}</b>
-                {currency !== 'USD' && <small>${plan.cost.total} USD</small>}
-              </div>
-            </div>
-            <div className="days-grid">
-              {plan.days.map((d) => (
-                <div className="card day" key={d.day}>
-                  <h3>Day {d.day}</h3>
-                  {d.items.map((it, i) => (
-                    <div key={i} className={`item ${it.forWho}`}>
-                      <span className="tag">{whoLabel[it.forWho] || it.forWho}</span> {it.text}
-                    </div>
-                  ))}
+          )}
+          {plan && loading !== 'plan' && (
+            <>
+              <Reveal className="cost card">
+                <div>
+                  <small>Per day</small>
+                  <b>{formatMoney(plan.cost.perDay, currency, rates)}</b>
+                  {currency !== 'USD' && <small>${plan.cost.perDay} USD</small>}
                 </div>
-              ))}
-            </div>
-          </section>
-        )}
-      </main>
+                <div>
+                  <small>Estimated total (per person)</small>
+                  <b>{formatMoney(plan.cost.total, currency, rates)}</b>
+                  {currency !== 'USD' && <small>${plan.cost.total} USD</small>}
+                </div>
+                <div className="legend">
+                  <span className="item A"><span className="tag">{displayA}</span></span>
+                  <span className="item B"><span className="tag">{displayB}</span></span>
+                  <span className="item both"><span className="tag">Both</span></span>
+                </div>
+              </Reveal>
+              <div className="days-grid">
+                {plan.days.map((d, i) => (
+                  <Reveal className="card day" key={d.day} delay={(i % 3) * 90}>
+                    <span className="day-n">Day {d.day}</span>
+                    {d.items.map((it, j) => (
+                      <div key={j} className={`item ${it.forWho}`}>
+                        <span className="tag">{whoLabel[it.forWho] || it.forWho}</span> {it.text}
+                      </div>
+                    ))}
+                  </Reveal>
+                ))}
+              </div>
+              <a href="#plan" className="btn-ghost again">↑ Tweak preferences &amp; blend again</a>
+            </>
+          )}
+        </section>
+      )}
+
+      <footer className="footer">
+        <Wave fill="var(--teal-deep)" flip />
+        <div className="footer-in">
+          <div className="brand"><img src="/favicon.jpeg" alt="" className="site-logo" /><span>dream trip blender</span></div>
+          <p>Fair travel matching for two. Scores: 30% climate · 30% budget · 40% vibe, blended so the less-happy traveler sets the bar.</p>
+          <a href="#top" className="btn-ghost">Back to top ↑</a>
+        </div>
+      </footer>
     </div>
   )
 }
