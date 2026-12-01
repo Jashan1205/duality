@@ -4,6 +4,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+import llm
 import scoring
 
 # MOCK=1 (default) -> fixed fake responses so the frontend can build immediately.
@@ -73,5 +74,6 @@ def itinerary(body: ItineraryIn):
     if MOCK:
         fake_days = [FAKE_ITINERARY["days"][i % 2] | {"day": i + 1} for i in range(body.days)]
         return {"days": fake_days, "cost": cost}
-    # Checkpoint 3: replace with LLM call (see llm.py)
-    raise HTTPException(501, "LLM itinerary not wired yet")
+    a, b = body.personA.model_dump(), body.personB.model_dump()
+    plan = llm.generate(dest, body.days, a, b) or llm.fallback(dest, body.days, a, b)
+    return {"days": plan, "cost": cost}
