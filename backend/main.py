@@ -4,11 +4,14 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+import external
 import llm
 import scoring
 
 # MOCK=1 (default) -> fixed fake responses so the frontend can build immediately.
 MOCK = os.getenv("MOCK", "1") == "1"
+_ITINERARY_CACHE: dict[tuple, dict] = {}
+_CACHE_MAX = 256
 
 app = FastAPI(title="Dream Trip Blender")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -18,11 +21,13 @@ class Person(BaseModel):
     climate: Literal["cold", "temperate", "warm", "tropical"]
     budget: float = Field(gt=0, description="USD per day")
     vibes: list[Literal["beach", "mountains", "city", "adventure", "calm"]]
+    origin: str = ""
 
 
 class BlendIn(BaseModel):
     personA: Person
     personB: Person
+    localOnly: bool = True
 
 
 class ItineraryIn(BaseModel):
@@ -33,9 +38,9 @@ class ItineraryIn(BaseModel):
 
 
 FAKE_BLEND = {"destinations": [
-    {"name": "Bali, Indonesia", "lat": -8.4095, "lng": 115.1889, "scoreA": 82, "scoreB": 76, "blendScore": 76, "why": "Matches both vibes; fits both budgets ($70/day)"},
-    {"name": "Cape Town, South Africa", "lat": -33.9249, "lng": 18.4241, "scoreA": 74, "scoreB": 70, "blendScore": 70, "why": "Beach and mountains in one city"},
-    {"name": "Goa, India", "lat": 15.2993, "lng": 74.124, "scoreA": 80, "scoreB": 58, "blendScore": 58, "why": "Leans toward A's vibe"},
+    {"name": "Bali, Indonesia", "lat": -8.4095, "lng": 115.1889, "scoreA": 82, "scoreB": 76, "blendScore": 76, "why": "Matches both vibes; fits both budgets ($70/day)", "breakdown": {"a": {"climate": 60, "budget": 100, "vibe": 85}, "b": {"climate": 100, "budget": 100, "vibe": 50}}},
+    {"name": "Cape Town, South Africa", "lat": -33.9249, "lng": 18.4241, "scoreA": 74, "scoreB": 70, "blendScore": 70, "why": "Beach and mountains in one city", "breakdown": {"a": {"climate": 25, "budget": 100, "vibe": 100}, "b": {"climate": 60, "budget": 88, "vibe": 65}}},
+    {"name": "Goa, India", "lat": 15.2993, "lng": 74.124, "scoreA": 80, "scoreB": 58, "blendScore": 58, "why": "Leans toward A's vibe", "breakdown": {"a": {"climate": 100, "budget": 100, "vibe": 50}, "b": {"climate": 60, "budget": 100, "vibe": 25}}},
 ]}
 
 FAKE_ITINERARY = {
@@ -58,11 +63,45 @@ def health():
     return {"ok": True, "mock": MOCK}
 
 
+@app.get("/meta")
+def meta():
+    countries = [c["name"] for c in external.get_countries(scoring.DESTINATIONS)]
+    rates = external.get_rates()
+    return {"countries": countries, "rates": rates}
+
+
 @app.post("/blend")
 def blend(body: BlendIn):
     if MOCK:
-        return FAKE_BLEND
-    return {"destinations": scoring.rank(body.personA.model_dump(), body.personB.model_dump())}
+        return FAKE_BLEND | {"localTrip": False, "origin": None}
+    a, b = body.personA.model_dump(), body.personB.model_dump()
+    shared = scoring.same_origin(a, b)
+    pool_override = None
+    local_trip = False
+    if body.localOnly and shared:
+        local_pool = external.get_country_destinations(shared, scoring.DESTINATIONS, use_llm=True)
+        if local_pool:
+            scoring.register_destinations(local_pool)
+            pool_override = local_pool
+            local_trip = True
+    return {
+        "destinations": scoring.rank(a, b, local_only=body.localOnly, pool_override=pool_override),
+        "localTrip": local_trip,
+        "origin": shared if local_trip else None,
+    }
+
+
+def _cache_key(dest_name: str, days: int, a: dict, b: dict) -> tuple:
+    return (
+        dest_name,
+        days,
+        a["climate"],
+        a["budget"],
+        tuple(sorted(a["vibes"])),
+        b["climate"],
+        b["budget"],
+        tuple(sorted(b["vibes"])),
+    )
 
 
 @app.post("/itinerary")
@@ -75,5 +114,14 @@ def itinerary(body: ItineraryIn):
         fake_days = [FAKE_ITINERARY["days"][i % 2] | {"day": i + 1} for i in range(body.days)]
         return {"days": fake_days, "cost": cost}
     a, b = body.personA.model_dump(), body.personB.model_dump()
-    plan = llm.generate(dest, body.days, a, b) or llm.fallback(dest, body.days, a, b)
-    return {"days": plan, "cost": cost}
+    key = _cache_key(dest["name"], body.days, a, b)
+    if key in _ITINERARY_CACHE:
+        return _ITINERARY_CACHE[key]
+    plan = llm.generate(dest, body.days, a, b)
+    if plan is not None:
+        result = {"days": plan, "cost": cost}
+        if len(_ITINERARY_CACHE) >= _CACHE_MAX:
+            _ITINERARY_CACHE.pop(next(iter(_ITINERARY_CACHE)))
+        _ITINERARY_CACHE[key] = result
+        return result
+    return {"days": llm.fallback(dest, body.days, a, b), "cost": cost}

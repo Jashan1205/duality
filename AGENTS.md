@@ -3,11 +3,11 @@
 Stack: React (Vite) frontend, FastAPI backend (`backend/`). Run: `cd backend && uvicorn main:app --reload --port 8000`.
 `MOCK=1` (default) returns fixed fake responses in the exact final shape. `MOCK=0` uses real scoring.
 
-Person = `{ climate: "cold"|"temperate"|"warm"|"tropical", budget: number (USD/day), vibes: ("beach"|"mountains"|"city"|"adventure"|"calm")[] }`
+Person = `{ climate: "cold"|"temperate"|"warm"|"tropical", budget: number (USD/day), vibes: ("beach"|"mountains"|"city"|"adventure"|"calm")[], origin?: string }`
 
 ## POST /blend
-IN:  `{ personA: Person, personB: Person }`
-OUT: `{ destinations: [{ name, lat, lng, scoreA, scoreB, blendScore, why }] }` (sorted best-first, top 5)
+IN:  `{ personA: Person, personB: Person, localOnly?: boolean }`
+OUT: `{ destinations: [{ name, lat, lng, scoreA, scoreB, blendScore, why, breakdown: { a: { climate, budget, vibe }, b: { climate, budget, vibe } } }], localTrip?: boolean, origin?: string | null }` (sorted best-first, top 5)
 
 ## POST /itinerary
 IN:  `{ destination: string (a name from /blend), days: 1-14, personA, personB }`
