@@ -56,3 +56,5 @@ export const blend = (personA, personB, localOnly = true) =>
   post('/blend', { personA, personB, localOnly }, 25000)
 export const itinerary = (destination, days, personA, personB) =>
   post('/itinerary', { destination, days, personA, personB }, 35000)
+
+export const poses = (destination) => post('/poses', { destination }, 30000)

@@ -13,7 +13,7 @@ MOCK = os.getenv("MOCK", "1") == "1"
 _ITINERARY_CACHE: dict[tuple, dict] = {}
 _CACHE_MAX = 256
 
-app = FastAPI(title="Dream Trip Blender")
+app = FastAPI(title="VYBE")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
@@ -28,6 +28,10 @@ class BlendIn(BaseModel):
     personA: Person
     personB: Person
     localOnly: bool = True
+
+
+class PosesIn(BaseModel):
+    destination: str
 
 
 class ItineraryIn(BaseModel):
@@ -56,6 +60,15 @@ FAKE_ITINERARY = {
     ],
     "cost": {"perDay": 70, "total": 140},
 }
+
+
+FAKE_POSES = [
+    {"spot": "Tegallalang Rice Terraces", "pose": "Jungle-swing over the valley, dress flowing", "tip": "Arrive by 7am before the crowds."},
+    {"spot": "Gate of Heaven, Lempuyang", "pose": "Arms-out 'mirror' shot at the gate", "tip": "Go at sunrise; the queue is long."},
+    {"spot": "Uluwatu Cliffs", "pose": "Back-to-camera sunset silhouette", "tip": "Golden hour, keep a safe distance."},
+    {"spot": "Nusa Penida, Kelingking Beach", "pose": "Wide-angle cliff power pose", "tip": "Use the 0.5x lens and crouch low."},
+]
+_POSES_CACHE: dict[str, list] = {}
 
 
 @app.get("/health")
@@ -125,3 +138,17 @@ def itinerary(body: ItineraryIn):
         _ITINERARY_CACHE[key] = result
         return result
     return {"days": llm.fallback(dest, body.days, a, b), "cost": cost}
+
+
+@app.post("/poses")
+def poses(body: PosesIn):
+    dest = scoring.find(body.destination)
+    if dest is None:
+        raise HTTPException(404, f"Unknown destination: {body.destination}")
+    if MOCK:
+        return {"poses": FAKE_POSES}
+    if dest["name"] not in _POSES_CACHE:
+        if len(_POSES_CACHE) >= _CACHE_MAX:
+            _POSES_CACHE.pop(next(iter(_POSES_CACHE)))
+        _POSES_CACHE[dest["name"]] = llm.poses(dest)
+    return {"poses": _POSES_CACHE[dest["name"]]}

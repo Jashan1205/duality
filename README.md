@@ -1,8 +1,8 @@
-# Dream Trip Blender
+# VYBE: Two moods. One move.
 
 > **Problem Statement 14:** *"One loves mountains, the other loves beaches. Find trips that make both happy."*
 
-Dream Trip Blender helps two travelers with conflicting tastes find destinations where **both** people have a great time—and generates a balanced day-by-day itinerary that mixes both of their picks.
+VYBE (formerly Dream Trip Blender) helps two travelers with conflicting tastes find destinations where **both** people have a great time—and generates a balanced day-by-day itinerary that mixes both of their picks.
 
 ---
 

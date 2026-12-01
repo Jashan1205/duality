@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import PersonForm from './PersonForm.jsx'
 import MapView from './MapView.jsx'
-import { blend, itinerary, meta } from './api.js'
+import { blend, itinerary, meta, poses as fetchPoses } from './api.js'
+import { exportTripPdf } from './pdf.js'
 import { CURRENCIES, ORIGINS, formatMoney } from './options.js'
 
 function formatWhy(text, nameA, nameB) {
@@ -82,6 +83,8 @@ export default function App() {
   const [localInfo, setLocalInfo] = useState({ localTrip: false, origin: null })
   const [selected, setSelected] = useState(null)
   const [plan, setPlan] = useState(null)
+  const [poses, setPoses] = useState([])
+  const [exporting, setExporting] = useState(false)
   const [loading, setLoading] = useState('')
   const [error, setError] = useState('')
   const [scrolled, setScrolled] = useState(false)
@@ -157,8 +160,27 @@ export default function App() {
     setSelected(name)
     setLoading('plan')
     setPlan(null)
-    run(async () => setPlan(await itinerary(name, cur.days, cur.a, cur.b)))
+    setPoses([])
+    // Pose ideas load alongside the itinerary; they're a bonus, so failures are silent.
+    const posesReq = fetchPoses(name).then((d) => (Array.isArray(d?.poses) ? d.poses : [])).catch(() => [])
+    run(async () => {
+      const p = await itinerary(name, cur.days, cur.a, cur.b)
+      setPlan(p)
+      setPoses(await posesReq)
+    })
   }, [])
+
+  const downloadPdf = async () => {
+    if (!plan || exporting) return
+    setExporting(true)
+    try {
+      await exportTripPdf({ destination: selected, plan, poses, nameA: displayA, nameB: displayB, currency, rates })
+    } catch (e) {
+      setError('Could not create the PDF: ' + (e?.message || 'unknown error'))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <div className="page">
@@ -167,7 +189,7 @@ export default function App() {
         <div className="nav-in">
           <a href="#top" className="brand">
             <img src="/favicon.jpeg" alt="" className="site-logo" />
-            <span>dream trip blender</span>
+            <span>vybe</span>
           </a>
           <nav className="nav-links" aria-label="Sections">
             <a href="#how">How it works</a>
@@ -186,14 +208,14 @@ export default function App() {
           <path d="M0,0 H760 C830,0 850,120 960,150 C1060,178 1130,150 1200,128 V0 Z" fill="#05a3ad" opacity=".94" />
         </svg>
         <div className="wordmark" aria-hidden="true">
-          dream<span>trip</span>
+          vy<span>be</span>
         </div>
         <div className="hero-inner">
-          <span className="hero-eyebrow">Fair travel matching for two</span>
-          <h1>Planning a trip together?</h1>
+          <span className="hero-eyebrow">Trips for two, matched by vibe</span>
+          <h1>Two moods. One move.</h1>
           <p>
-            One loves cold mountains, the other loves warm beaches. Blend both of your tastes into
-            destinations and a day-by-day plan that makes <b>both</b> of you happy.
+            One wants cold mountains, the other wants warm beaches. Drop both of your vibes in and
+            we'll find the trip, the plan and the photo spots that make <b>both</b> of you happy.
           </p>
           <div className="hero-cta">
             <a href="#plan" className="btn-solid">Blend our tastes</a>
@@ -380,7 +402,31 @@ export default function App() {
                   </Reveal>
                 ))}
               </div>
-              <a href="#plan" className="btn-ghost again">↑ Tweak preferences &amp; blend again</a>
+              {poses.length > 0 && (
+                <div className="poses">
+                  <Reveal className="sec-head light poses-head">
+                    <span className="kicker">Main-character moments</span>
+                    <h3>Pose playbook for {selected?.split(',')[0]}</h3>
+                    <p>The spots everyone posts from, with a pose to try at each. Tag your travel buddy.</p>
+                  </Reveal>
+                  <div className="poses-grid">
+                    {poses.map((p, i) => (
+                      <Reveal as="article" className="pose-card" key={p.spot + i} delay={(i % 2) * 100}>
+                        <span className="pose-n">{i + 1}</span>
+                        <h4>{p.spot}</h4>
+                        <p className="pose-do">{p.pose}</p>
+                        {p.tip && <p className="pose-tip">{p.tip}</p>}
+                      </Reveal>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="itin-actions">
+                <button className="btn-solid pdf-btn" onClick={downloadPdf} disabled={exporting}>
+                  {exporting ? 'Making your PDF…' : '↓ Download trip PDF'}
+                </button>
+                <a href="#plan" className="btn-ghost again">↑ Tweak &amp; blend again</a>
+              </div>
             </>
           )}
         </section>
@@ -389,8 +435,8 @@ export default function App() {
       <footer className="footer">
         <Wave fill="var(--teal-deep)" flip />
         <div className="footer-in">
-          <div className="brand"><img src="/favicon.jpeg" alt="" className="site-logo" /><span>dream trip blender</span></div>
-          <p>Fair travel matching for two. Scores: 30% climate · 30% budget · 40% vibe, blended so the less-happy traveler sets the bar.</p>
+          <div className="brand"><img src="/favicon.jpeg" alt="" className="site-logo" /><span>vybe</span></div>
+          <p>Two moods. One move. Scores: 30% climate · 30% budget · 40% vibe, blended so the less-happy traveler sets the bar.</p>
           <a href="#top" className="btn-ghost">Back to top ↑</a>
         </div>
       </footer>

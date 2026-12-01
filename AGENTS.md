@@ -1,4 +1,4 @@
-# Dream Trip Blender: API contract (PS 14)
+# VYBE ("Two moods. One move."): API contract (PS 14)
 
 Stack: React (Vite) frontend, FastAPI backend (`backend/`). Run: `cd backend && uvicorn main:app --reload --port 8000`.
 `MOCK=1` (default) returns fixed fake responses in the exact final shape. `MOCK=0` uses real scoring.
@@ -12,6 +12,10 @@ OUT: `{ destinations: [{ name, lat, lng, scoreA, scoreB, blendScore, why, breakd
 ## POST /itinerary
 IN:  `{ destination: string (a name from /blend), days: 1-14, personA, personB }`
 OUT: `{ days: [{ day, items: [{ text, forWho: "A"|"B"|"both" }] }], cost: { perDay, total } }`
+
+## POST /poses
+IN:  `{ destination: string (a name from /blend) }`
+OUT: `{ poses: [{ spot, pose, tip }] }` (3-6 famous photo spots with a duo pose idea and a short tip; Gemini with curated/generic fallback; used on the page and in the PDF export)
 
 Scoring: per person 0-100 = 30% climate + 30% budget + 40% vibe. blend = average - half the gap (= min of the two); ties broken by sum.
 Do not change a field name without telling the other person.
