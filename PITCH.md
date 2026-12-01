@@ -1,11 +1,11 @@
-# Dream Trip Blender — 75-Second Demo Script
+# VYBE — 75-Second Demo Script
 
 **Goal:** Show how two people with opposite travel tastes get a fair, explainable destination match and a balanced itinerary in under 90 seconds.
 
 ---
 
 ### 0:00 – 0:15 | The Hook
-> "Every group trip starts with the same argument: one person wants cold mountains and adventure, the other wants a warm beach to relax. Most travel tools just average their preferences—which gives you a trip one person loves and the other hates. That's what **Dream Trip Blender** solves."
+> "Every group trip starts with the same argument: one person wants cold mountains and adventure, the other wants a warm beach to relax. Most travel tools just average their preferences—which gives you a trip one person loves and the other hates. That's what **VYBE** solves."
 
 ### 0:15 – 0:30 | Set the Opposite Preferences
 *(Show the two side-by-side cards in the UI)*
