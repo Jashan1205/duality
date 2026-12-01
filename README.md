@@ -93,3 +93,13 @@ npm run dev
 ```
 Open `http://localhost:5173`. Set `VITE_API` if your backend runs on a different URL.
 
+
+---
+
+## Deploying
+
+**Backend (Render):** push the repo to GitHub, then in Render choose *New → Blueprint* and select the repo. `render.yaml` sets everything up; paste your `GEMINI_API_KEY` when asked. You'll get a URL like `https://vybe-api.onrender.com`. Check `/health`.
+
+**Frontend (Vercel):** import the repo, set **Root Directory** to `frontend`, and add the environment variable `VITE_API` = your backend URL (https, no trailing slash). Deploy. If you change `VITE_API` later, redeploy, since it's baked in at build time.
+
+The free Render tier sleeps when idle; the first request can take 30-60 s. Open `/health` before a demo to wake it.

@@ -1,0 +1,19 @@
+# Render Blueprint: deploys the FastAPI backend. The frontend goes on Vercel.
+services:
+  - type: web
+    name: vybe-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: MOCK
+        value: "0"
+      - key: GEMINI_API_KEY
+        sync: false   # paste your key in the Render dashboard
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
