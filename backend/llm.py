@@ -1,9 +1,10 @@
 """LLM itinerary via Gemini REST (no extra deps). Falls back to None on any failure."""
 import json
 import os
+import time
 import urllib.request
 
-MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")  # check current free-tier model names
+MODEL = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")  # check current free-tier model names
 VALID = {"A", "B", "both"}
 
 
@@ -34,16 +35,20 @@ def generate(dest: dict, days: int, a: dict, b: dict) -> list | None:
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         return None
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={key}"
-    body = {"contents": [{"parts": [{"text": _prompt(dest, days, a, b)}]}],
-            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8}}
-    req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=25) as r:
-            text = json.load(r)["candidates"][0]["content"]["parts"][0]["text"]
-        return _validate(json.loads(text), days)
-    except Exception:
-        return None
+    url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    body = {"model": MODEL, "temperature": 0.8, "response_format": {"type": "json_object"},
+            "messages": [{"role": "user", "content": _prompt(dest, days, a, b)}]}
+    req = urllib.request.Request(url, json.dumps(body).encode(),
+                                 {"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                text = json.load(r)["choices"][0]["message"]["content"]
+            return _validate(json.loads(text), days)
+        except Exception as e:
+            print(f"LLM attempt {attempt + 1} failed:", repr(e)[:200])
+            time.sleep(1.5)
+    return None
 
 
 def fallback(dest: dict, days: int, a: dict, b: dict) -> list:
