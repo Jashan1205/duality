@@ -15,3 +15,7 @@ OUT: `{ days: [{ day, items: [{ text, forWho: "A"|"B"|"both" }] }], cost: { perD
 
 Scoring: per person 0-100 = 30% climate + 30% budget + 40% vibe. blend = average - half the gap (= min of the two); ties broken by sum.
 Do not change a field name without telling the other person.
+
+## Run locally
+Backend: `cd backend && pip install -r requirements.txt && MOCK=0 GEMINI_API_KEY=... uvicorn main:app --port 8000`
+Frontend: `cd frontend && npm install && npm run dev` (open http://localhost:5173; set `VITE_API` to change the backend URL)
