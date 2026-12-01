@@ -30,8 +30,12 @@ class BlendIn(BaseModel):
     localOnly: bool = True
 
 
+Relationship = Literal["friends", "besties", "couple"]
+
+
 class PosesIn(BaseModel):
     destination: str
+    relationship: Relationship = "friends"
 
 
 class ItineraryIn(BaseModel):
@@ -39,6 +43,7 @@ class ItineraryIn(BaseModel):
     days: int = Field(ge=1, le=14)
     personA: Person
     personB: Person
+    relationship: Relationship = "friends"
 
 
 FAKE_BLEND = {"destinations": [
@@ -68,7 +73,15 @@ FAKE_POSES = [
     {"spot": "Uluwatu Cliffs", "pose": "Back-to-camera sunset silhouette", "tip": "Golden hour, keep a safe distance."},
     {"spot": "Nusa Penida, Kelingking Beach", "pose": "Wide-angle cliff power pose", "tip": "Use the 0.5x lens and crouch low."},
 ]
-_POSES_CACHE: dict[str, list] = {}
+_POSES_CACHE: dict[tuple, list] = {}
+TRIP_META = {k: {"label": v["label"], "blurb": v["blurb"]} for k, v in llm.TRIP_TYPES.items()}
+
+
+MOCK_BOTH = {
+    "friends": ["Street-food crawl at the night market", "Rooftop sunset drinks with the crew", "Beach club party night"],
+    "besties": ["Cosy cafe and long chat", "Golden-hour matching-fit photo shoot", "Late-night snack run"],
+    "couple": ["Candle-lit sunset dinner for two", "Private cliffside viewpoint", "Couples' spa afternoon"],
+}
 
 
 @app.get("/health")
@@ -104,10 +117,11 @@ def blend(body: BlendIn):
     }
 
 
-def _cache_key(dest_name: str, days: int, a: dict, b: dict) -> tuple:
+def _cache_key(dest_name: str, days: int, a: dict, b: dict, relationship: str = "friends") -> tuple:
     return (
         dest_name,
         days,
+        relationship,
         a["climate"],
         a["budget"],
         tuple(sorted(a["vibes"])),
@@ -124,20 +138,25 @@ def itinerary(body: ItineraryIn):
         raise HTTPException(404, f"Unknown destination: {body.destination}")
     cost = {"perDay": dest["costPerDay"], "total": dest["costPerDay"] * body.days}
     if MOCK:
-        fake_days = [FAKE_ITINERARY["days"][i % 2] | {"day": i + 1} for i in range(body.days)]
-        return {"days": fake_days, "cost": cost}
+        both = MOCK_BOTH[body.relationship]
+        fake_days = []
+        for i in range(body.days):
+            day = FAKE_ITINERARY["days"][i % 2]
+            items = [it if it["forWho"] != "both" else {"text": both[i % len(both)], "forWho": "both"} for it in day["items"]]
+            fake_days.append({"day": i + 1, "items": items})
+        return {"days": fake_days, "cost": cost, "tripType": TRIP_META[body.relationship]}
     a, b = body.personA.model_dump(), body.personB.model_dump()
-    key = _cache_key(dest["name"], body.days, a, b)
+    key = _cache_key(dest["name"], body.days, a, b, body.relationship)
     if key in _ITINERARY_CACHE:
         return _ITINERARY_CACHE[key]
-    plan = llm.generate(dest, body.days, a, b)
+    plan = llm.generate(dest, body.days, a, b, body.relationship)
     if plan is not None:
-        result = {"days": plan, "cost": cost}
+        result = {"days": plan, "cost": cost, "tripType": TRIP_META[body.relationship]}
         if len(_ITINERARY_CACHE) >= _CACHE_MAX:
             _ITINERARY_CACHE.pop(next(iter(_ITINERARY_CACHE)))
         _ITINERARY_CACHE[key] = result
         return result
-    return {"days": llm.fallback(dest, body.days, a, b), "cost": cost}
+    return {"days": llm.fallback(dest, body.days, a, b, body.relationship), "cost": cost, "tripType": TRIP_META[body.relationship]}
 
 
 @app.post("/poses")
@@ -146,9 +165,10 @@ def poses(body: PosesIn):
     if dest is None:
         raise HTTPException(404, f"Unknown destination: {body.destination}")
     if MOCK:
-        return {"poses": FAKE_POSES}
-    if dest["name"] not in _POSES_CACHE:
+        return {"poses": llm._with_style(FAKE_POSES, body.relationship)}
+    key = (dest["name"], body.relationship)
+    if key not in _POSES_CACHE:
         if len(_POSES_CACHE) >= _CACHE_MAX:
             _POSES_CACHE.pop(next(iter(_POSES_CACHE)))
-        _POSES_CACHE[dest["name"]] = llm.poses(dest)
-    return {"poses": _POSES_CACHE[dest["name"]]}
+        _POSES_CACHE[key] = llm.poses(dest, body.relationship)
+    return {"poses": _POSES_CACHE[key]}

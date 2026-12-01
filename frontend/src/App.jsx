@@ -55,6 +55,12 @@ function Reveal({ as: Tag = 'div', className = '', delay = 0, children, ...rest 
   )
 }
 
+const RELATIONSHIPS = [
+  { id: 'friends', label: 'Friends', hint: 'Social, lively, food crawls' },
+  { id: 'besties', label: 'Best friends', hint: 'Cosy chats, photo shoots' },
+  { id: 'couple', label: 'Couple', hint: 'Romantic, slow, scenic' },
+]
+
 const STEPS = [
   ['01', 'Tell us your tastes', 'Each of you picks a climate, a daily budget and the vibes you love. No compromising yet.'],
   ['02', 'We blend, fairly', 'Every destination is scored for both of you. The best trip is the one neither person loses out on.'],
@@ -84,6 +90,7 @@ export default function App() {
   const [selected, setSelected] = useState(null)
   const [plan, setPlan] = useState(null)
   const [poses, setPoses] = useState([])
+  const [relationship, setRelationship] = useState('friends')
   const [exporting, setExporting] = useState(false)
   const [loading, setLoading] = useState('')
   const [error, setError] = useState('')
@@ -91,10 +98,10 @@ export default function App() {
   const [progress, setProgress] = useState(0)
   const resultsRef = useRef(null)
   const itinRef = useRef(null)
-  const inputs = useRef({ days, a, b })
+  const inputs = useRef({ days, a, b, relationship })
   useEffect(() => {
-    inputs.current = { days, a, b }
-  }, [days, a, b])
+    inputs.current = { days, a, b, relationship }
+  }, [days, a, b, relationship])
 
   useEffect(() => {
     meta().then((data) => {
@@ -162,9 +169,9 @@ export default function App() {
     setPlan(null)
     setPoses([])
     // Pose ideas load alongside the itinerary; they're a bonus, so failures are silent.
-    const posesReq = fetchPoses(name).then((d) => (Array.isArray(d?.poses) ? d.poses : [])).catch(() => [])
+    const posesReq = fetchPoses(name, cur.relationship).then((d) => (Array.isArray(d?.poses) ? d.poses : [])).catch(() => [])
     run(async () => {
-      const p = await itinerary(name, cur.days, cur.a, cur.b)
+      const p = await itinerary(name, cur.days, cur.a, cur.b, cur.relationship)
       setPlan(p)
       setPoses(await posesReq)
     })
@@ -174,7 +181,7 @@ export default function App() {
     if (!plan || exporting) return
     setExporting(true)
     try {
-      await exportTripPdf({ destination: selected, plan, poses, nameA: displayA, nameB: displayB, currency, rates })
+      await exportTripPdf({ destination: selected, plan, tripType: plan.tripType, poses, nameA: displayA, nameB: displayB, currency, rates })
     } catch (e) {
       setError('Could not create the PDF: ' + (e?.message || 'unknown error'))
     } finally {
@@ -189,7 +196,7 @@ export default function App() {
         <div className="nav-in">
           <a href="#top" className="brand">
             <img src="/favicon.jpeg" alt="" className="site-logo" />
-            <span>vybe</span>
+            <span>VYBE</span>
           </a>
           <nav className="nav-links" aria-label="Sections">
             <a href="#how">How it works</a>
@@ -208,7 +215,7 @@ export default function App() {
           <path d="M0,0 H760 C830,0 850,120 960,150 C1060,178 1130,150 1200,128 V0 Z" fill="#05a3ad" opacity=".94" />
         </svg>
         <div className="wordmark" aria-hidden="true">
-          vy<span>be</span>
+          VY<span>BE</span>
         </div>
         <div className="hero-inner">
           <span className="hero-eyebrow">Trips for two, matched by vibe</span>
@@ -265,6 +272,19 @@ export default function App() {
                 tone="b" value={b} onChange={setB} currency={currency} countries={countries} rates={rates} />
             </Reveal>
           </div>
+
+          <Reveal className="rel">
+            <span className="rel-label">Who's this trip for?</span>
+            <div className="rel-opts" role="radiogroup" aria-label="Relationship">
+              {RELATIONSHIPS.map((r) => (
+                <button type="button" key={r.id} role="radio" aria-checked={relationship === r.id}
+                  className={`rel-opt ${relationship === r.id ? 'on' : ''}`} onClick={() => setRelationship(r.id)}>
+                  <b>{r.label}</b>
+                  <small>{r.hint}</small>
+                </button>
+              ))}
+            </div>
+          </Reveal>
 
           <Reveal className="actions card">
             <label className="days">Trip length (days)
@@ -358,6 +378,9 @@ export default function App() {
           <Reveal className="sec-head light">
             <span className="kicker">Step 3</span>
             <h2>{loading === 'plan' ? `Planning your ${days}-day trip to ${selected}…` : `${selected}: ${plan.days.length}-day plan`}</h2>
+            {plan?.tripType && loading !== 'plan' && (
+              <p><span className="trip-type">{plan.tripType.label}</span> {plan.tripType.blurb}</p>
+            )}
           </Reveal>
           {loading === 'plan' && (
             <div className="days-grid">
@@ -435,7 +458,7 @@ export default function App() {
       <footer className="footer">
         <Wave fill="var(--teal-deep)" flip />
         <div className="footer-in">
-          <div className="brand"><img src="/favicon.jpeg" alt="" className="site-logo" /><span>vybe</span></div>
+          <div className="brand"><img src="/favicon.jpeg" alt="" className="site-logo" /><span>VYBE</span></div>
           <p>Two moods. One move. Scores: 30% climate · 30% budget · 40% vibe, blended so the less-happy traveler sets the bar.</p>
           <a href="#top" className="btn-ghost">Back to top ↑</a>
         </div>

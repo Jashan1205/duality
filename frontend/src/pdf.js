@@ -52,7 +52,7 @@ async function bannerDataUrl(w, h) {
   }
 }
 
-export async function exportTripPdf({ destination, plan, poses = [], nameA, nameB, currency, rates }) {
+export async function exportTripPdf({ destination, plan, tripType, poses = [], nameA, nameB, currency, rates }) {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const W = 210
@@ -80,10 +80,10 @@ export async function exportTripPdf({ destination, plan, poses = [], nameA, name
     const n = doc.getNumberOfPages()
     font('bold', 8)
     ink(C.tealDark)
-    doc.text('vybe', M, H - 9)
+    doc.text('VYBE', M, H - 9)
     font('normal', 8)
     ink(C.mut)
-    doc.text('Two moods. One move.', M + 9, H - 9)
+    doc.text('Two moods. One move.', M + 11, H - 9)
     doc.text(`${n}`, W - M, H - 9, { align: 'right' })
   }
 
@@ -107,7 +107,7 @@ export async function exportTripPdf({ destination, plan, poses = [], nameA, name
 
   font('bold', 40)
   ink(C.white)
-  doc.text('vybe', M, 30)
+  doc.text('VYBE', M, 30)
   font('normal', 11)
   doc.text('Two moods. One move.', M + 1, 38)
 
@@ -138,7 +138,7 @@ export async function exportTripPdf({ destination, plan, poses = [], nameA, name
   px += pill(who.B || 'Traveler 2', C.b, px, y) + 6
   font('normal', 9.5)
   ink(C.mut)
-  doc.text(`${plan.days.length}-day trip`, px, y)
+  doc.text(`${plan.days.length}-day ${clean(tripType?.label || 'trip').toLowerCase()}`, px, y)
   y += 10
 
   // Cost strip
@@ -172,7 +172,7 @@ export async function exportTripPdf({ destination, plan, poses = [], nameA, name
     doc.rect(0, 0, W, 12, 'F')
     font('bold', 10)
     ink(C.white)
-    doc.text('vybe', M, 8)
+    doc.text('VYBE', M, 8)
     font('normal', 8.5)
     doc.text(dest, W - M, 8, { align: 'right' })
     y = 24

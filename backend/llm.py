@@ -8,8 +8,33 @@ MODEL = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")  # check current free
 VALID = {"A", "B", "both"}
 
 
-def _prompt(dest: dict, days: int, a: dict, b: dict) -> str:
+RELATIONSHIPS = ("friends", "besties", "couple")
+
+# How each relationship changes the trip. `label`/`blurb` are shown in the UI and PDF.
+TRIP_TYPES = {
+    "friends": {
+        "label": "Squad trip",
+        "blurb": "Social, high-energy and made for hanging out: food crawls, group-friendly activities, nightlife.",
+        "brief": "They are FRIENDS. Make it a fun, social, high-energy trip: lively hangout spots (street-food crawls, rooftop bars, markets, beach clubs, group activities, nightlife). Stay playful and casual.",
+    },
+    "besties": {
+        "label": "Bestie getaway",
+        "blurb": "Inside jokes, cosy corners and photo shoots: spots made for long chats, matching fits and dares.",
+        "brief": "They are BEST FRIENDS. Make it a close, personal trip: cosy cafes for long chats, aesthetic photo-shoot spots, thrift and local markets, spontaneous dares, late-night snack runs, sunrise/sunset heart-to-hearts.",
+    },
+    "couple": {
+        "label": "Couple's escape",
+        "blurb": "Romantic and unhurried: sunset dinners, scenic privacy, slow mornings and a little spoiling.",
+        "brief": "They are a COUPLE. Make it romantic and unhurried: candle-lit or sunset dinners, scenic viewpoints with privacy, slow breakfasts, couples' spa, boat or cable-car rides. Avoid loud party-heavy or crowded spots.",
+    },
+}
+
+
+def _prompt(dest: dict, days: int, a: dict, b: dict, relationship: str = "friends") -> str:
+    brief = TRIP_TYPES.get(relationship, TRIP_TYPES["friends"])["brief"]
     return f"""Plan a {days}-day trip to {dest['name']} for two people with different tastes.
+{brief}
+Name specific real hangout spots (cafes, viewpoints, bars, markets, beaches) that suit this relationship.
 Person A: climate {a['climate']}, budget ${a['budget']}/day, vibes {a['vibes']}.
 Person B: climate {b['climate']}, budget ${b['budget']}/day, vibes {b['vibes']}.
 Rules: each day has 3 activities. Label each "A" (mainly for A's taste), "B" (mainly for B's taste) or "both".
@@ -52,8 +77,8 @@ def _chat_json(prompt: str, validate):
     return None
 
 
-def generate(dest: dict, days: int, a: dict, b: dict) -> list | None:
-    return _chat_json(_prompt(dest, days, a, b), lambda data: _validate(data, days))
+def generate(dest: dict, days: int, a: dict, b: dict, relationship: str = "friends") -> list | None:
+    return _chat_json(_prompt(dest, days, a, b, relationship), lambda data: _validate(data, days))
 
 
 # ---- Photo spots & pose ideas (Gen Z, Instagram-able) ----
@@ -101,6 +126,14 @@ def _generic_poses(dest: dict) -> list:
     ]
 
 
+# Pose ideas per relationship, applied to curated/generic spots when the LLM is unavailable.
+POSE_STYLES = {
+    "friends": ["Jump-shot with the whole squad mid-air", "Candid laughing walk, arms over shoulders", "Back-to-camera line-up, arms wide", "Group flat-lay of drinks and snacks"],
+    "besties": ["Matching-outfit mirror pose", "Forehead-to-forehead giggle shot", "Back-to-back, over-the-shoulder look", "Hands-held run toward the view"],
+    "couple": ["Silhouette kiss at golden hour", "Slow-dance twirl, camera low", "Forehead-touch with the view behind you", "Walking away hand-in-hand, looking back"],
+}
+
+
 def _validate_poses(data: dict) -> list | None:
     out = []
     for p in data["poses"][:6]:
@@ -108,22 +141,39 @@ def _validate_poses(data: dict) -> list | None:
     return out if len(out) >= 3 else None
 
 
-def poses(dest: dict) -> list:
+def _with_style(items: list, relationship: str) -> list:
+    styles = POSE_STYLES.get(relationship, POSE_STYLES["friends"])
+    return [{**p, "pose": styles[i % len(styles)]} for i, p in enumerate(items)]
+
+
+def poses(dest: dict, relationship: str = "friends") -> list:
+    who = {"friends": "a group of friends", "besties": "two best friends", "couple": "a couple"}.get(relationship, "friends")
     prompt = f"""You are a Gen Z travel creator. List 4 famous, real, Instagram-able photo spots in or near {dest['name']},
-each with a specific trendy pose idea for a duo (two friends or a couple) and a short practical tip (best time, lens, crowd).
+each with a specific trendy pose idea for {who} and a short practical tip (best time, lens, crowd).
 Keep it casual and concise. Return ONLY JSON:
 {{"poses":[{{"spot":"...","pose":"...","tip":"..."}}]}}"""
     got = _chat_json(prompt, _validate_poses)
-    return got or CURATED_POSES.get(dest["name"]) or _generic_poses(dest)
+    if got:
+        return got
+    base = CURATED_POSES.get(dest["name"]) or _generic_poses(dest)
+    return _with_style(base, relationship)
 
 
-def fallback(dest: dict, days: int, a: dict, b: dict) -> list:
+_BOTH_FALLBACK = {
+    "friends": "Street-food crawl and rooftop hangout in {n}",
+    "besties": "Cosy cafe, long chat and a golden-hour photo shoot in {n}",
+    "couple": "Sunset dinner for two with a view in {n}",
+}
+
+
+def fallback(dest: dict, days: int, a: dict, b: dict, relationship: str = "friends") -> list:
     """Deterministic plan from vibe tags so the demo never breaks."""
     pa = a["vibes"][0] if a["vibes"] else "sightseeing"
     pb = b["vibes"][0] if b["vibes"] else "sightseeing"
     name = dest["name"].split(",")[0]
+    both = _BOTH_FALLBACK.get(relationship, _BOTH_FALLBACK["friends"]).format(n=name)
     return [{"day": d, "items": [
         {"text": f"Morning {pa} activity in {name}", "forWho": "A"},
         {"text": f"Afternoon {pb} activity in {name}", "forWho": "B"},
-        {"text": f"Local dinner and evening stroll in {name}", "forWho": "both"}]}
+        {"text": both, "forWho": "both"}]}
         for d in range(1, days + 1)]
